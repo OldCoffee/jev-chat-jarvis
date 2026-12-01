@@ -202,10 +202,13 @@ object JevQuestions {
         return state
     }
 
-    /** The best_reply ranking question over exactly 3 candidates (Chinese text kept). */
+    /**
+     * The best_reply ranking question over 2 or 3 candidates (Chinese text kept).
+     * A single candidate has nothing to rank — callers skip this round.
+     */
     fun rankQuestion(candidates: List<String>): JSONObject {
-        require(candidates.size == 3) { "rankQuestion expects exactly 3 candidates" }
-        val keys = listOf("reply_a", "reply_b", "reply_c")
+        require(candidates.size in 2..3) { "rankQuestion expects 2 or 3 candidates, got ${candidates.size}" }
+        val keys = listOf("reply_a", "reply_b", "reply_c").take(candidates.size)
         val criteria = JSONObject()
         keys.forEachIndexed { i, k -> criteria.put(k, candidates[i]) }
         val q = JSONObject().apply {
