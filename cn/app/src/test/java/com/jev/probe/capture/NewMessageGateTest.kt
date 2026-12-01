@@ -55,4 +55,10 @@ class NewMessageGateTest {
         gate.reset()
         assertEquals(Verdict.FIRST_LOOK, gate.observe(history.subList(4, 8)))
     }
+
+    @Test fun repeatedIdenticalTextAtTheBottomStillCountsAsNew() {
+        val gate = NewMessageGate()
+        gate.observe(listOf(o("在吗"), m("嗯"), o("在吗")))
+        assertEquals(Verdict.NEW_FROM_OTHER, gate.observe(listOf(m("嗯"), o("在吗"), o("在吗"))))
+    }
 }

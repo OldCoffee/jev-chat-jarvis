@@ -167,9 +167,15 @@ open class ChatCaptureService : AccessibilityService() {
             val fresh = snapshot.title?.takeUnless { isTransientTitle(it) }
             if (fresh != null) fresh
             else {
+                // Animated headers swap in skeleton titles for a beat (#68). Reuse
+                // the previously verified title only when the message fingerprint
+                // still looks like the same chat — a wholly new signature while the
+                // title is loading usually means Alice→Bob on one QQ window.
                 val known = session.target
                 if (known != null && known.pkg == pkg && known.windowId == root.windowId &&
-                    !known.title.isNullOrBlank()) known.title else return null
+                    !known.title.isNullOrBlank() &&
+                    ConversationSignatures.compatible(known.messagesSignature, messagesSignature)
+                ) known.title else return null
             }
         } else {
             findTitleInActionBar(root, Int.MAX_VALUE, resources.displayMetrics.widthPixels,
@@ -816,6 +822,7 @@ open class ChatCaptureService : AccessibilityService() {
             "com.tencent.mobileqq" -> root.findAccessibilityNodeInfosByViewId("com.tencent.mobileqq:id/input").firstOrNull()
             "com.ss.android.lark" -> root.findAccessibilityNodeInfosByViewId("com.ss.android.lark:id/kb_rich_text_content").firstOrNull()
             "com.twitter.android" -> findEditable(root)
+            "com.whatsapp" -> root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/entry").firstOrNull()
             else -> null // Unknown apps support explicit clipboard copy, not unverified writes.
         }
         // Re-read the node after SET_TEXT: the accessibility cache may still
@@ -900,6 +907,7 @@ open class ChatCaptureService : AccessibilityService() {
         overlay?.hide()
         overlay = null
         worker.shutdownNow()
+        analysisPool.shutdownNow()
     }
 
     companion object {

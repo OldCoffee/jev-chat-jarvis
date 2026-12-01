@@ -222,14 +222,13 @@ class FeishuAdapter : ChatAppAdapter {
     override val pkg = "com.ss.android.lark"
 
     override fun extract(root: AccessibilityNodeInfo, res: Resources): ChatSnapshot? {
-        val width = res.displayMetrics.widthPixels
         val height = res.displayMetrics.heightPixels
         val topBand = (height * 0.14).toInt()      // action bar + tab row
         val bottomBand = (height * 0.84).toInt()   // input box + keyboard
 
         var isChat = false
         var title: String? = null
-        val items = ArrayList<Triple<Int, Int, String>>() // top, centerX, text
+        val items = ArrayList<Pair<Int, String>>() // top, text
         // Same collection the service re-runs inside the screenshot callback.
         val rects = collectFeishuBubbleRects(root, res)
 
@@ -249,7 +248,7 @@ class FeishuAdapter : ChatAppAdapter {
             if (!text.isNullOrBlank() && cls == "android.widget.TextView" && !isChrome(id) && !looksLikeTimestamp(text)) {
                 val b = Rect(); node.getBoundsInScreen(b)
                 if (b.top in (topBand + 1) until bottomBand) {
-                    items.add(Triple(b.top, b.centerX(), text.trim()))
+                    items.add(b.top to text.trim())
                 }
             }
             for (i in node.childCount - 1 downTo 0) node.getChild(i)?.let { stack.addLast(it) }
@@ -259,8 +258,14 @@ class FeishuAdapter : ChatAppAdapter {
         if (items.isEmpty()) return ChatSnapshot(title, emptyList(), rects)
 
         items.sortBy { it.first }
-        val msgs = items.map { (_, cx, text) ->
-            Msg(if (cx > width / 2) "me" else "other", text)
+        // Prefer the read-receipt side from bubble rects (Feishu is left-aligned;
+        // centerX is not a reliable speaker signal). Match each text row to the
+        // nearest bubble by vertical position.
+        val msgs = items.map { (top, text) ->
+            val side = rects.firstOrNull { top in it.rect.top..it.rect.bottom }?.side
+                ?: rects.minByOrNull { kotlin.math.abs(it.rect.centerY() - top) }?.side
+                ?: "other"
+            Msg(side, text)
         }
         return ChatSnapshot(title, msgs, rects)
     }

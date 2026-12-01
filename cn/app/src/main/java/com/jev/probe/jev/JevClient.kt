@@ -22,7 +22,9 @@ class JevClient(prefs: Prefs) {
 
     /**
      * Draft [count] candidates on the reply route, then rank them on the judge
-     * route. A single candidate has nothing to rank, so that round is skipped.
+     * route when there are at least two. A single candidate has nothing to rank,
+     * so that round is skipped. Ranking accepts 2 or 3 candidates (settings allow
+     * 1..3); fewer than two is returned in draft order.
      * [avoid] = replies already shown for this chat (the "换一组" request).
      */
     fun draftAndRank(
@@ -34,7 +36,8 @@ class JevClient(prefs: Prefs) {
     ): List<RankedReply> {
         val candidates = replyClient.draft(snapshot, relationship, ctx, count, avoid)
         if (candidates.size <= 1) return candidates.map { RankedReply(it, 1.0) }
-        return judgeClient.rank(snapshot, relationship, candidates, ctx)
+        // Cap at 3: the decisions schema exposes reply_a..reply_c only.
+        return judgeClient.rank(snapshot, relationship, candidates.take(3), ctx)
     }
 
     /** Judge + replies, sequential. Used by the settings connectivity test. */

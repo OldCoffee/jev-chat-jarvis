@@ -187,13 +187,18 @@ class WhatsAppReader(private val service: AccessibilityService) : ChatReader {
             returnedToBottom = returned,
         )
         // The last three messages fully on screen, sender and text only: the keyboard or a taller input box
-        // changes what is visible and the time labels, never these.
-        val fingerprint = hash(newest.filter { !it.clipped }.takeLast(FINGERPRINT_MESSAGES).joinToString("\u0001") {
+        // changes what is visible and the time labels, never these. If every visible row is clipped,
+        // fall back to clipped text so the fingerprint is not a constant hash("") for every chat.
+        val fingerprintSource = newest.filter { !it.clipped }.takeLast(FINGERPRINT_MESSAGES)
+            .ifEmpty { newest.takeLast(FINGERPRINT_MESSAGES) }
+        val fingerprint = hash(fingerprintSource.joinToString("\u0001") {
             listOf(it.speaker, it.kind, it.text, it.edited).joinToString("\u0002")
         })
         Log.i(TAG, "read: ${report.messages} messages, ${report.latestTurn} new, $screens screens ($stop), " +
             "continuous=$continuous, returned=$returned, ${SystemClock.elapsedRealtime() - started} ms")
-        return ReadResult.Ok(conversation, report, chatId = hash("chat:${bottom.screen.title}"), fingerprint = fingerprint)
+        // Title alone collides for contacts that share a display name (and for a blank
+        // title). Mix in the oldest stable complete message on this read as an anchor.
+        return ReadResult.Ok(conversation, report, chatId = chatIdOf(bottom.screen.title, rows), fingerprint = fingerprint)
     }
 
     /**
@@ -305,6 +310,18 @@ class WhatsAppReader(private val service: AccessibilityService) : ChatReader {
 
     private fun hash(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).take(12).joinToString("") { "%02x".format(it) }
+
+    /**
+     * Stable-enough conversation identity for SelectionMemory and Fill checks.
+     * Prefer title + the oldest complete chat message (rarely changes within a
+     * thread). Without an anchor, two "Mom" chats would share one id.
+     */
+    private fun chatIdOf(title: String, rows: List<MessageRecord>): String {
+        val anchor = rows.firstOrNull { it.isChatMessage && it.complete }?.let {
+            listOf(it.speaker, it.kind, it.text).joinToString("\u0002")
+        }.orEmpty()
+        return hash("chat:$title\u0001$anchor")
+    }
 
     companion object {
         private const val TAG = "JEV"
